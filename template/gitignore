@@ -1,0 +1,43 @@
+# --- Local config and secrets: commit a *.example beside each instead ---
+.env
+.env.*
+!.env.example
+!*.example
+config.js
+config.local.*
+secrets.*
+*.secret
+
+# --- Signing material and keys ---
+*.p12
+*.pfx
+*.pem
+*.key
+*.keystore
+*.jks
+*.mobileprovision
+id_rsa*
+id_ed25519*
+
+# --- Build output ---
+build/
+dist/
+out/
+*.wgt
+*.zip
+
+# --- Dependencies and caches ---
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.cache/
+
+# --- Editor and OS junk ---
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.log

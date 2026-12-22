@@ -1,0 +1,192 @@
+#!/bin/bash
+# new-project: start (or retrofit) a side-project repo with the secure defaults.
+# Works with the bash 3.2 that ships with macOS.
+set -euo pipefail
+
+OWNER="${REPO_STARTER_OWNER:-gravpreet}"
+EMAIL="${REPO_STARTER_EMAIL:-180466128+gravpreet@users.noreply.github.com}"
+PROJECTS_DIR="${PROJECTS_DIR:-$HOME/Projects}"
+
+usage() {
+  cat <<USAGE
+Usage:
+  new-project <name> [-d "description"] [--github]
+  new-project --adopt <path> [-d "description"]
+
+Creates \$PROJECTS_DIR/<name> (default ~/Projects) as a git repo with:
+  repo-level identity $OWNER <$EMAIL>, .gitignore, .env.example,
+  friend-runnable README, MIT LICENSE, gitleaks pre-commit and pre-push hooks,
+  GitHub checks (gitleaks, linters, Dependabot),
+  and a first commit.
+
+Options:
+  -d, --description TEXT  One-line description for the README and GitHub.
+  --github                After the first commit, run check-secrets and create a
+                          PRIVATE GitHub repo with gh, then push.
+  --adopt PATH            Retrofit an existing folder: set identity, install hooks,
+                          add any missing starter files. Never overwrites a file.
+  -h, --help              Show this help.
+USAGE
+}
+
+say() { printf '  %s\n' "$*"; }
+die() {
+  printf 'new-project: %s\n' "$*" >&2; exit 1
+}
+
+# Resolve this script's real directory, following symlinks (no readlink -f on older macOS).
+src="${BASH_SOURCE[0]}"
+while [ -L "$src" ]; do
+  dir="$(cd -P "$(dirname "$src")" && pwd)"
+  src="$(readlink "$src")"
+  case "$src" in /*) ;; *) src="$dir/$src" ;; esac
+done
+STARTER_DIR="$(cd -P "$(dirname "$src")" && pwd)"
+TEMPLATE="$STARTER_DIR/template"
+
+name=""
+desc=""
+github=0
+adopt=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -d | --description)
+      [ $# -ge 2 ] || die "$1 needs a value"
+      desc="$2"; shift 2
+      ;;
+    --github)
+      github=1; shift
+      ;;
+    --adopt)
+      [ $# -ge 2 ] || die "--adopt needs a path"
+      adopt="$2"; shift 2
+      ;;
+    -h | --help)
+      usage; exit 0
+      ;;
+    -*) die "unknown option $1 (see --help)" ;;
+    *)
+      [ -z "$name" ] || die "only one project name, got '$name' and '$1'"
+      name="$1"; shift
+      ;;
+  esac
+done
+
+if [ -n "$adopt" ]; then
+  [ -z "$name" ] || die "give either a name or --adopt, not both"
+  [ -d "$adopt" ] || die "no such folder: $adopt"
+  target="$(cd "$adopt" && pwd)"
+  name="$(basename "$target")"
+  [ "$github" -eq 0 ] || die "--github only works for new projects; run gh repo create yourself after check-secrets"
+else
+  [ -n "$name" ] || {
+    usage; exit 1
+  }
+  target="$PROJECTS_DIR/$name"
+  [ ! -e "$target" ] || die "$target already exists (use --adopt to retrofit it)"
+fi
+
+case "$name" in
+  *[!a-z0-9._-]* | [._-]* | "") die "name '$name' must be lowercase letters, digits, '.', '_' or '-', not starting with punctuation" ;;
+esac
+
+command -v git >/dev/null || die "git not found"
+command -v gitleaks >/dev/null || die "gitleaks not found (brew install gitleaks)"
+[ "$github" -eq 0 ] || command -v gh >/dev/null || die "gh not found (brew install gh)"
+
+[ -n "$desc" ] || desc="TODO: one-line description."
+year="$(date +%Y)"
+
+# Copy a template file, filling in placeholders literally (safe for any characters).
+render() { # render <template-file> <dest>
+  NAME="$name" DESC="$desc" OWNER_V="$OWNER" YEAR="$year" EMAIL_V="$EMAIL" awk '
+    function rep(s, from, to,   out, i) {
+      out = ""
+      while ((i = index(s, from)) > 0) { out = out substr(s, 1, i - 1) to; s = substr(s, i + length(from)) }
+      return out s
+    }
+    {
+      line = $0
+      line = rep(line, "__NAME__", ENVIRON["NAME"])
+      line = rep(line, "__DESCRIPTION__", ENVIRON["DESC"])
+      line = rep(line, "__OWNER__", ENVIRON["OWNER_V"])
+      line = rep(line, "__YEAR__", ENVIRON["YEAR"])
+      line = rep(line, "__EMAIL__", ENVIRON["EMAIL_V"])
+      print line
+    }' "$1" >"$2"
+}
+
+add_file() { # add_file <template-name> <dest-relative>
+  if [ -e "$target/$2" ]; then
+    say "kept existing $2"
+  else
+    mkdir -p "$(dirname "$target/$2")"
+    render "$TEMPLATE/$1" "$target/$2"
+    say "added $2"
+  fi
+}
+
+echo "Setting up $target"
+mkdir -p "$target"
+cd "$target"
+
+if [ ! -d .git ]; then
+  git init -q
+  git symbolic-ref HEAD refs/heads/main
+  say "git init (branch main)"
+fi
+
+git config user.name "$OWNER"
+git config user.email "$EMAIL"
+say "identity: $OWNER <$EMAIL>"
+
+add_file gitignore .gitignore
+add_file env.example .env.example
+add_file README.md README.md
+add_file LICENSE LICENSE
+add_file github/workflows/checks.yml .github/workflows/checks.yml
+add_file github/workflows/claude-review.yml .github/workflows/claude-review.yml
+add_file github/scripts/install-tools.sh .github/scripts/install-tools.sh
+add_file github/scripts/lint.sh .github/scripts/lint.sh
+add_file github/scripts/require-merged-pr.sh .github/scripts/require-merged-pr.sh
+add_file github/dependabot.yml .github/dependabot.yml
+add_file markdownlint-cli2.yaml .markdownlint-cli2.yaml
+add_file yamllint.yaml .yamllint.yaml
+add_file shellcheckrc .shellcheckrc
+
+hooks_dir="$(git rev-parse --git-path hooks)"
+mkdir -p "$hooks_dir"
+for h in pre-commit pre-push; do
+  if [ -e "$hooks_dir/$h" ] && ! grep -q 'Installed by repo-starter' "$hooks_dir/$h"; then
+    cp "$hooks_dir/$h" "$hooks_dir/$h.before-repo-starter"
+    say "backed up your old $h hook to $h.before-repo-starter"
+  fi
+  render "$TEMPLATE/hooks/$h" "$hooks_dir/$h"
+  chmod +x "$hooks_dir/$h"
+done
+say "hooks: pre-commit (identity + gitleaks), pre-push (no direct push to main, identity, gitleaks history)"
+
+if [ -z "$adopt" ]; then
+  git add -A
+  git commit -q -m "Start $name from repo-starter"
+  say "first commit made"
+fi
+
+if [ "$github" -eq 1 ]; then
+  echo "Checking for secrets and personal info before creating the GitHub repo"
+  "$STARTER_DIR/bin/check-secrets" "$target"
+  gh repo create "$name" --private --source . --push --description "$desc"
+  say "private repo: https://github.com/$OWNER/$name"
+fi
+
+echo
+echo "Done. Next:"
+echo "  cd $target"
+if [ -n "$adopt" ]; then
+  echo "  git status                      # review the added files, then commit them"
+fi
+echo "  edit README.md (fill the TODOs) and keep real values in .env, not .env.example"
+if [ "$github" -eq 0 ]; then
+  echo "  $STARTER_DIR/bin/check-secrets   # before the first push"
+  echo "  gh repo create $name --private --source . --push"
+fi

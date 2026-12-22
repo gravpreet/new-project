@@ -1,0 +1,17 @@
+#!/bin/sh
+# Installed by repo-starter. Blocks commits that contain secrets or use the wrong identity.
+
+expected_email="__EMAIL__"
+actual_email=$(git config user.email)
+if [ "$actual_email" != "$expected_email" ]; then
+  echo "Commit blocked: this repo's user.email is '$actual_email', expected '$expected_email'."
+  echo "Fix with: git config user.email $expected_email"
+  exit 1
+fi
+
+command -v gitleaks >/dev/null || {
+  echo "gitleaks not installed (brew install gitleaks)"; exit 1
+}
+gitleaks git --pre-commit --staged --no-banner --redact || {
+  echo "Commit blocked: possible secret above."; exit 1
+}

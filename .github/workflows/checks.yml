@@ -1,0 +1,70 @@
+# Runs on every pull request and every push to main.
+#   secrets: gitleaks over the full history and the working tree
+#   lint:    .github/scripts/lint.sh (the same script you can run on your own machine)
+#   main-came-from-pr: on main only, goes red if a commit was pushed without a pull request
+#            (GitHub Free can't block that on a private repo, so this makes it visible)
+# No third-party actions: only actions/checkout, pinned by commit. Tools are pinned
+# in .github/scripts/install-tools.sh.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  secrets:
+    name: secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # check out the code
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks
+        run: bash .github/scripts/install-tools.sh gitleaks
+      - name: Scan the full history
+        run: gitleaks git --no-banner --redact --verbose
+      - name: Scan the working tree
+        run: gitleaks dir . --no-banner --redact --verbose
+
+  lint:
+    name: lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # check out the code
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install linters
+        run: bash .github/scripts/install-tools.sh shellcheck shfmt actionlint yamllint zizmor markdownlint-cli2
+      - name: Lint
+        run: bash .github/scripts/lint.sh
+
+  main-came-from-pr:
+    name: main-came-from-pr
+    if: github.event_name == 'push' && !github.event.created
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # look up the commit
+      pull-requests: read # look up its pull request
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Look for a merged pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/require-merged-pr.sh

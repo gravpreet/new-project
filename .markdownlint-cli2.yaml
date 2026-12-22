@@ -1,0 +1,8 @@
+globs: ["**/*.md"]
+gitignore: true
+config:
+  line-length: false # long lines and tables are fine
+  table-column-style: false
+  no-emphasis-as-heading: false
+  blanks-around-lists: false
+  no-bare-urls: false

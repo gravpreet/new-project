@@ -1,0 +1,34 @@
+#!/bin/sh
+# Installed by repo-starter. Last check before anything leaves this Mac:
+# main only changes through pull requests, the history must be secret-free, and every
+# pushed commit must use the no-reply identity (GitHub itself is the committer of pull requests merged on the website).
+# The first push that creates main is allowed. Emergency override: ALLOW_MAIN_PUSH=1 git push
+
+expected_email="__EMAIL__"
+zero=0000000000000000000000000000000000000000
+
+while read -r _local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = refs/heads/main ] && [ "$remote_sha" != "$zero" ] && [ "${ALLOW_MAIN_PUSH:-}" != 1 ]; then
+    echo "Push blocked: main only changes through pull requests."
+    echo "Push a branch instead: git switch -c my-change && git push -u origin my-change"
+    exit 1
+  fi
+  [ "$local_sha" = "$zero" ] && continue # branch delete
+  if [ "$remote_sha" = "$zero" ]; then range="$local_sha"; else range="$remote_sha..$local_sha"; fi
+  bad=$(git log --format='%h %ae %ce' "$range" | awk -v e="$expected_email" '$2 != e || ($3 != e && $3 != "noreply@github.com")')
+  if [ -n "$bad" ]; then
+    echo "Push blocked: these commits are not authored as $expected_email:"
+    echo "$bad"
+    echo "Rewrite them (see repo-starter README, 'Fixing a wrong identity') before pushing."
+    exit 1
+  fi
+done
+
+command -v gitleaks >/dev/null || {
+  echo "gitleaks not installed (brew install gitleaks)"; exit 1
+}
+gitleaks git --no-banner --redact >/dev/null 2>&1 || {
+  gitleaks git --no-banner --redact
+  echo "Push blocked: gitleaks found a possible secret in history."
+  exit 1
+}

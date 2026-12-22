@@ -1,0 +1,13 @@
+# Weekly pull requests that move pinned actions to newer releases.
+# The cooldown skips releases younger than a week, in case one turns out to be compromised.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

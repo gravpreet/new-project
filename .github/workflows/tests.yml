@@ -1,0 +1,29 @@
+# Runs the self-test: builds throwaway projects and checks every guard.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # check out the code
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install tools
+        run: bash .github/scripts/install-tools.sh gitleaks shellcheck shfmt actionlint yamllint zizmor markdownlint-cli2
+      - name: Self-test
+        run: ./test/run-tests.sh
