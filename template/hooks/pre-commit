@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installed by repo-starter. Blocks commits that contain secrets or use the wrong identity.
+# Installed by new-project. Blocks commits that contain secrets or use the wrong identity.
 
 expected_email="__EMAIL__"
 actual_email=$(git config user.email)

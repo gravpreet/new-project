@@ -1,13 +1,13 @@
 # How this repo is protected
 
-Set up 2026-12-21. Every change goes through a pull request, and these checks run on each one.
+Every change goes through a pull request, and these checks run on each one. GitHub blocks direct pushes, force-pushes and deletion of `main`, and blocks a merge until the required checks pass.
 
 | Check | What it catches |
 | --- | --- |
 | `secrets` | gitleaks over the full history and the working tree |
 | `lint` | shellcheck, shfmt, JSON validation, yamllint, actionlint, zizmor (workflow security), markdownlint |
 | `test` | the self-test in `test/run-tests.sh`: every guard, including a freshly made project passing its own checks |
-| `claude-review` | Claude reads each pull request and comments on bugs, security problems and outdated docs |
+| `claude-review` | Claude reads each pull request and comments on bugs, security problems and outdated docs (optional, off without a token) |
 | `main-came-from-pr` | runs on `main` only; goes red (and GitHub emails you) if a commit was pushed without a pull request |
 
 Run the linters yourself, and fix shell formatting:
@@ -30,15 +30,15 @@ shfmt -i 2 -ci -w path/to/script.sh
 - Only GitHub's own actions, the Claude action and the Bun setup it uses may run, and every action must be pinned to a full commit SHA.
 - Squash merge only, which keeps `main` linear. Branches are deleted after merging.
 
-## The Claude reviewer
+## The Claude reviewer (optional)
 
-`claude-review.yml` uses the Claude subscription, so there is no separate bill, but reviews count toward the plan's limits. It can read code and comment, not push or merge, and the Claude GitHub app is not installed. It skips drafts and Dependabot.
+`claude-review.yml` is off until you give it a token: without one, the job skips with a warning. It can read code and comment, not push or merge, and it skips drafts and Dependabot. Reviews count toward the limits of the Claude plan behind the token.
 
-It needs the repo secret `CLAUDE_CODE_OAUTH_TOKEN`; without it, the job skips with a warning. To create or replace it:
+To turn it on in your own copy of this repo:
 
 1. Run `claude setup-token` in a terminal and approve it in the browser.
 2. Save the token in your password manager.
-3. Run `gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo gravpreet/new-project` and paste the token at the prompt.
+3. Run `gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo your-username/new-project` and paste the token at the prompt.
 
 ## Shared with new projects
 

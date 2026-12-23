@@ -11,6 +11,10 @@ git config --global user.name "Real Name Example"
 git config --global user.email "real.person@school.example"
 git config --global init.defaultBranch master
 
+me=12345678+example-user@users.noreply.github.com
+unset NEW_PROJECT_EMAIL NEW_PROJECT_OWNER NEW_PROJECT_IDENTITY NEW_PROJECT_PATTERNS
+identity="$HOME/.config/new-project/identity"
+
 n=0
 failed=0
 t() {
@@ -21,6 +25,32 @@ t() {
   fi
 }
 not() { ! "$@"; }
+
+setup() { printf '%s\n' "$1" | "$here/new-project" --setup; }
+says() { # says <text> <command...>: the command fails and prints the text
+  local want="$1" out
+  shift
+  out="$("$@" 2>&1 </dev/null)" && return 1
+  case "$out" in *"$want"*) ;; *) return 1 ;; esac
+}
+desc="stops with a clear message when no identity is set"
+t says "new-project --setup" "$here/new-project" demo
+desc="makes nothing when no identity is set"
+t not test -e "$PROJECTS_DIR/demo"
+desc="check-secrets stops when no identity is set"
+t says "new-project --setup" "$here/bin/check-secrets" "$here"
+desc="--setup refuses a personal email"
+t not setup real.person@school.example
+desc="--setup saves nothing when it refuses"
+t not test -e "$identity"
+desc="refuses a personal email from the environment"
+t says "not a GitHub no-reply email" env NEW_PROJECT_EMAIL=real.person@school.example "$here/new-project" demo
+desc="--setup saves a no-reply email"
+t setup "$me"
+desc="the saved email is the one given"
+t test "$(cat "$identity")" = "$me"
+desc="no identity is built in"
+t not grep -rqE '(OWNER|EMAIL)="?[$][{][A-Z_]+:-[^}$]' "$here/new-project" "$here/bin" "$here/template"
 
 desc="creates a project"
 t "$here/new-project" demo -d 'A demo & a | test'
@@ -43,12 +73,12 @@ desc="description filled literally"
 t grep -qF 'A demo & a | test' "$p/README.md"
 desc="no placeholders left"
 t not grep -rq '__[A-Z]*__' "$p/README.md" "$p/LICENSE" "$p/.git/hooks/pre-commit"
-desc="LICENSE says gravpreet"
-t grep -q "Copyright (c) $(date +%Y) gravpreet" "$p/LICENSE"
+desc="LICENSE has your username"
+t grep -q "Copyright (c) $(date +%Y) example-user" "$p/LICENSE"
 desc="repo identity set"
-t test "$(git -C "$p" config user.email)" = 180466128+gravpreet@users.noreply.github.com
+t test "$(git -C "$p" config user.email)" = "$me"
 desc="first commit uses no-reply"
-t test "$(git -C "$p" log -1 --format=%ae)" = 180466128+gravpreet@users.noreply.github.com
+t test "$(git -C "$p" log -1 --format=%ae)" = "$me"
 desc="hooks executable"
 t test -x "$p/.git/hooks/pre-commit" -a -x "$p/.git/hooks/pre-push"
 desc="check-secrets passes clean repo"
@@ -77,7 +107,7 @@ echo hi >a.txt
 git add a.txt
 desc="pre-commit blocks wrong email"
 t not git commit -qm "a"
-git config user.email 180466128+gravpreet@users.noreply.github.com
+git config user.email "$me"
 git -c core.hooksPath=/dev/null -c user.email=real.person@school.example commit -qm "sneaky"
 desc="check-secrets flags wrong identity in history"
 t not "$here/bin/check-secrets" .
@@ -115,8 +145,8 @@ desc="check-secrets flags global email in files"
 t not "$here/bin/check-secrets" .
 git reset -q --hard HEAD~1
 
-mkdir -p "$HOME/.config/repo-starter"
-echo "123 Secret Lane" >"$HOME/.config/repo-starter/personal-patterns"
+mkdir -p "$HOME/.config/new-project"
+echo "123 Secret Lane" >"$HOME/.config/new-project/personal-patterns"
 echo "lives at 123 secret lane" >addr.md
 git add addr.md
 git commit -qm addr
@@ -136,6 +166,18 @@ t test -f "$old/LICENSE" -a -x "$old/.git/hooks/pre-commit"
 desc="--adopt again is safe"
 t "$here/new-project" --adopt "$old"
 
+desc="NEW_PROJECT_EMAIL overrides the saved one"
+t env NEW_PROJECT_EMAIL=87654321+someone-else@users.noreply.github.com "$here/new-project" other
+desc="and that repo uses it"
+t test "$(git -C "$PROJECTS_DIR/other" log -1 --format='%an %ae')" = "someone-else 87654321+someone-else@users.noreply.github.com"
+git config --global user.name example-user
+git config --global user.email "$me"
+desc="check-secrets accepts a global identity that is already the public one"
+t "$here/bin/check-secrets" "$p"
+
+ln -s "$here/bin/check-secrets" "$tmp/cs"
+desc="check-secrets works through a symlink"
+t "$tmp/cs" "$p"
 ln -s "$here/new-project" "$tmp/np"
 desc="works through a symlink"
 t "$tmp/np" linked
