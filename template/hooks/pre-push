@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installed by repo-starter. Last check before anything leaves this Mac:
+# Installed by new-project. Last check before anything leaves this computer:
 # main only changes through pull requests, the history must be secret-free, and every
 # pushed commit must use the no-reply identity (GitHub itself is the committer of pull requests merged on the website).
 # The first push that creates main is allowed. Emergency override: ALLOW_MAIN_PUSH=1 git push
@@ -19,7 +19,7 @@ while read -r _local_ref local_sha remote_ref remote_sha; do
   if [ -n "$bad" ]; then
     echo "Push blocked: these commits are not authored as $expected_email:"
     echo "$bad"
-    echo "Rewrite them (see repo-starter README, 'Fixing a wrong identity') before pushing."
+    echo "Rewrite them (see new-project README, 'Fixing a wrong identity') before pushing."
     exit 1
   fi
 done

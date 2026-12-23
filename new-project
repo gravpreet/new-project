@@ -3,8 +3,6 @@
 # Works with the bash 3.2 that ships with macOS.
 set -euo pipefail
 
-OWNER="${REPO_STARTER_OWNER:-gravpreet}"
-EMAIL="${REPO_STARTER_EMAIL:-180466128+gravpreet@users.noreply.github.com}"
 PROJECTS_DIR="${PROJECTS_DIR:-$HOME/Projects}"
 
 usage() {
@@ -12,9 +10,10 @@ usage() {
 Usage:
   new-project <name> [-d "description"] [--github]
   new-project --adopt <path> [-d "description"]
+  new-project --setup
 
 Creates \$PROJECTS_DIR/<name> (default ~/Projects) as a git repo with:
-  repo-level identity $OWNER <$EMAIL>, .gitignore, .env.example,
+  your GitHub username and no-reply email as its identity, .gitignore, .env.example,
   friend-runnable README, MIT LICENSE, gitleaks pre-commit and pre-push hooks,
   GitHub checks (gitleaks, linters, Dependabot),
   and a first commit.
@@ -25,6 +24,8 @@ Options:
                           PRIVATE GitHub repo with gh, then push.
   --adopt PATH            Retrofit an existing folder: set identity, install hooks,
                           add any missing starter files. Never overwrites a file.
+  --setup                 Save your GitHub no-reply email. You're asked for it on the
+                          first run too.
   -h, --help              Show this help.
 USAGE
 }
@@ -43,6 +44,8 @@ while [ -L "$src" ]; do
 done
 STARTER_DIR="$(cd -P "$(dirname "$src")" && pwd)"
 TEMPLATE="$STARTER_DIR/template"
+# shellcheck source=bin/identity.sh
+. "$STARTER_DIR/bin/identity.sh"
 
 name=""
 desc=""
@@ -60,6 +63,9 @@ while [ $# -gt 0 ]; do
     --adopt)
       [ $# -ge 2 ] || die "--adopt needs a path"
       adopt="$2"; shift 2
+      ;;
+    --setup)
+      setup_identity; exit
       ;;
     -h | --help)
       usage; exit 0
@@ -93,6 +99,17 @@ esac
 command -v git >/dev/null || die "git not found"
 command -v gitleaks >/dev/null || die "gitleaks not found (brew install gitleaks)"
 [ "$github" -eq 0 ] || command -v gh >/dev/null || die "gh not found (brew install gh)"
+
+status=0
+load_identity || status=$?
+if [ "$status" -eq 1 ]; then
+  [ -t 0 ] || die "no identity set yet. Run: new-project --setup"
+  echo "First run: whose name should go on the commits?"
+  setup_identity || exit 1
+  load_identity || exit 1
+elif [ "$status" -ne 0 ]; then
+  die "fix the email in NEW_PROJECT_EMAIL or $IDENTITY_FILE, or run: new-project --setup"
+fi
 
 [ -n "$desc" ] || desc="TODO: one-line description."
 year="$(date +%Y)"
@@ -157,9 +174,9 @@ add_file shellcheckrc .shellcheckrc
 hooks_dir="$(git rev-parse --git-path hooks)"
 mkdir -p "$hooks_dir"
 for h in pre-commit pre-push; do
-  if [ -e "$hooks_dir/$h" ] && ! grep -q 'Installed by repo-starter' "$hooks_dir/$h"; then
-    cp "$hooks_dir/$h" "$hooks_dir/$h.before-repo-starter"
-    say "backed up your old $h hook to $h.before-repo-starter"
+  if [ -e "$hooks_dir/$h" ] && ! grep -q 'Installed by new-project' "$hooks_dir/$h"; then
+    cp "$hooks_dir/$h" "$hooks_dir/$h.before-new-project"
+    say "backed up your old $h hook to $h.before-new-project"
   fi
   render "$TEMPLATE/hooks/$h" "$hooks_dir/$h"
   chmod +x "$hooks_dir/$h"
@@ -168,7 +185,7 @@ say "hooks: pre-commit (identity + gitleaks), pre-push (no direct push to main, 
 
 if [ -z "$adopt" ]; then
   git add -A
-  git commit -q -m "Start $name from repo-starter"
+  git commit -q -m "Start $name from new-project"
   say "first commit made"
 fi
 

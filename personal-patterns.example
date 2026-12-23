@@ -1,4 +1,4 @@
-# Copy to ~/.config/repo-starter/personal-patterns (outside every repo) and
+# Copy to ~/.config/new-project/personal-patterns (outside every repo) and
 # replace these with your real details. check-secrets fails if any line
 # appears in a tracked file or commit message. One literal string per line,
 # matched case-insensitively. Your global git name and email are checked

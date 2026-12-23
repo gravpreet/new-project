@@ -2,13 +2,15 @@
 
 One command to start a side project that can't leak secrets or personal info.
 
+This is a finished, read-only copy, so issues and pull requests are closed. Fork it to make it your own.
+
 `new-project my-idea` creates `~/Projects/my-idea` as a git repo that already has:
 
-- **The right identity.** Commits use `gravpreet <180466128+gravpreet@users.noreply.github.com>`, set per repo, so your global real name and personal email never land in a commit.
+- **The right identity.** Commits use your GitHub username and no-reply email, such as `your-username <12345678+your-username@users.noreply.github.com>`. It is set per repo, so your global real name and personal email never land in a commit.
 - **A `.gitignore`** that keeps out `.env`, local config, keys and signing files (`*.pem`, `*.p12`, `*.key`, ...), build output and OS junk.
 - **A `.env.example`** template. Real values go in `.env`, which is git-ignored.
 - **A friend-runnable `README.md`** skeleton: what it does, prerequisites, setup, config, run, uninstall, credits.
-- **An MIT `LICENSE`**, copyright gravpreet.
+- **An MIT `LICENSE`**, with your username as the copyright holder.
 - **A pre-commit hook** that blocks the commit if gitleaks spots a secret or the repo's email isn't the no-reply one.
 - **A pre-push hook** that blocks direct pushes to `main` (use a pull request), and blocks any push if an outgoing commit has another identity or the history has a secret.
 - **GitHub checks** on every pull request: gitleaks over the full history, shellcheck, shfmt, yamllint, actionlint, zizmor, markdownlint and JSON validation. New projects also get Dependabot, which keeps the pinned actions current. See [docs/repo-security.md](docs/repo-security.md).
@@ -34,11 +36,19 @@ ln -s ~/Projects/new-project/bin/check-secrets /opt/homebrew/bin/check-secrets
 
 The links put both commands on your `PATH`. On Intel Macs or Linux, use `/usr/local/bin` instead of `/opt/homebrew/bin`.
 
+Then save your GitHub no-reply email, which is shown on [GitHub's email settings page](https://github.com/settings/emails):
+
+```sh
+new-project --setup
+```
+
+On that page, also turn on "Keep my email addresses private" and "Block command line pushes that expose my email". Nothing is filled in for you: until an email is saved, `new-project` asks for it, and `check-secrets` stops. Both refuse an address that isn't a GitHub no-reply one.
+
 Optional, for a deeper personal-info check:
 
 ```sh
-mkdir -p ~/.config/repo-starter
-cp ~/Projects/new-project/personal-patterns.example ~/.config/repo-starter/personal-patterns
+mkdir -p ~/.config/new-project
+cp ~/Projects/new-project/personal-patterns.example ~/.config/new-project/personal-patterns
 # edit it: your address, school, phone, other emails, one per line
 ```
 
@@ -63,23 +73,21 @@ Repos are always created private. Make one public on GitHub when you're happy wi
 
 1. gitleaks over the working tree and the full history.
 2. Every commit's author and committer email is the no-reply one. GitHub's own `noreply@github.com` is also accepted as committer, because pull requests merged on the website have it.
-3. No tracked file or commit message contains your global git name or email, or any line from `~/.config/repo-starter/personal-patterns`.
+3. No tracked file or commit message contains your global git name or email, or any line from `~/.config/new-project/personal-patterns`.
 4. A warning (not a failure) for private IP addresses such as `192.168.x.x` in tracked files.
 
 It exits non-zero if anything fails.
 
 ## Configuration
 
-Set these environment variables to use the starter as someone else (a friend forking it, for example):
+`new-project --setup` is all most people need. These environment variables override it:
 
 | Variable | Default |
 | --- | --- |
-| `REPO_STARTER_OWNER` | `gravpreet` |
-| `REPO_STARTER_EMAIL` | `180466128+gravpreet@users.noreply.github.com` |
+| `NEW_PROJECT_OWNER` | the username in your no-reply email |
+| `NEW_PROJECT_EMAIL` | the email saved in `~/.config/new-project/identity` |
 | `PROJECTS_DIR` | `~/Projects` |
-| `REPO_STARTER_PATTERNS` | `~/.config/repo-starter/personal-patterns` |
-
-To find your own no-reply email, go to GitHub, then Settings, then Emails. Also turn on "Keep my email address private" and "Block command line pushes that expose my email" there.
+| `NEW_PROJECT_PATTERNS` | `~/.config/new-project/personal-patterns` |
 
 To change what new projects start with, edit the files in `template/`. Placeholders such as `__NAME__`, `__DESCRIPTION__`, `__OWNER__`, `__YEAR__` and `__EMAIL__` are filled in automatically.
 
@@ -88,7 +96,7 @@ To change what new projects start with, edit the files in `template/`. Placehold
 If the pre-push hook blocks a push because a commit used the wrong email, and the commits haven't been pushed anywhere yet:
 
 ```sh
-git config user.email 180466128+gravpreet@users.noreply.github.com
+git config user.email 12345678+your-username@users.noreply.github.com
 git rebase -r --root --exec 'git commit --amend --no-edit --reset-author'
 ```
 
@@ -105,7 +113,7 @@ The tests build throwaway repos in a temporary folder with a temporary `HOME`, a
 
 ```sh
 rm /opt/homebrew/bin/new-project /opt/homebrew/bin/check-secrets
-rm -rf ~/Projects/new-project ~/.config/repo-starter
+rm -rf ~/Projects/new-project ~/.config/new-project
 ```
 
 Repos you already made keep their hooks. To remove those, delete `.git/hooks/pre-commit` and `.git/hooks/pre-push` in each repo.
